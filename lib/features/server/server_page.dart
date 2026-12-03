@@ -7,6 +7,7 @@ import '../../data/repository.dart';
 import '../../theme/app_theme.dart';
 import '../../core/api_client.dart';
 import '../../widgets/common.dart';
+import '../../widgets/data_table.dart';
 import '../../widgets/section_page.dart';
 
 /// Server status and maintenance actions (the legacy "Server" settings page).
@@ -528,6 +529,8 @@ class _MappingsDialog extends ConsumerWidget {
   }
 }
 
+/// Mirrors the legacy settings/status/tools/snapshots.html page: Create New
+/// and Refresh buttons above a Name / Sections / Restore table.
 class _SnapshotsDialog extends ConsumerWidget {
   const _SnapshotsDialog();
 
@@ -545,83 +548,99 @@ class _SnapshotsDialog extends ConsumerWidget {
     if (!ok || !context.mounted) return;
     await runServerAction(
       context,
-      () async =>
-          (await ref.read(repositoryProvider).restoreSnapshot(name)).message,
-      success: 'Snapshot restored',
+      () async {
+        final r = await ref.read(repositoryProvider).restoreSnapshot(name);
+        if (!r.ok) throw ApiException('Restore failed: ${r.message}');
+        return r.message;
+      },
+      success: '$name restore complete',
     );
+    ref.invalidate(snapshotsProvider);
   }
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final snaps = ref.watch(snapshotsProvider);
     return AlertDialog(
-      title: const Text('Database snapshots'),
+      title: const Text('Snapshots'),
       content: SizedBox(
-        width: 560,
-        child: snaps.when(
-          loading: () => const SizedBox(
-            height: 80,
-            child: Center(child: CircularProgressIndicator()),
-          ),
-          error: (e, _) => SelectableText('$e'),
-          data: (list) => list.isEmpty
-              ? const Text('No snapshots found')
-              : SingleChildScrollView(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.stretch,
-                    children: [
-                      for (final s in list)
-                        Padding(
-                          padding: const EdgeInsets.symmetric(vertical: 6),
-                          child: Row(
-                            children: [
-                              Expanded(
-                                child: Column(
-                                  crossAxisAlignment: CrossAxisAlignment.start,
-                                  children: [
-                                    Text(
-                                      '${s['name']}',
-                                      style: const TextStyle(
-                                        fontWeight: FontWeight.w600,
-                                      ),
-                                    ),
-                                    Text(
-                                      '${s['shards']} sections',
-                                      style: TextStyle(
-                                        fontSize: 12,
-                                        color: context.colors.muted,
-                                      ),
-                                    ),
-                                  ],
-                                ),
-                              ),
-                              const SizedBox(width: 12),
-                              OutlinedButton(
-                                onPressed: () =>
-                                    _restore(context, ref, '${s['name']}'),
-                                child: const Text('Restore'),
-                              ),
-                            ],
-                          ),
-                        ),
-                    ],
-                  ),
+        width: 640,
+        height: 420,
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            if (snaps.hasValue && snaps.value!.isEmpty)
+              const Padding(
+                padding: EdgeInsets.only(bottom: 12),
+                child: Text('No snapshots found'),
+              ),
+            Row(
+              children: [
+                FilledButton(
+                  onPressed: () async {
+                    await runServerAction(
+                      context,
+                      () async {
+                        final r = await ref
+                            .read(repositoryProvider)
+                            .createSnapshot();
+                        if (!r.ok) {
+                          throw ApiException('Create failed: ${r.message}');
+                        }
+                        return r.message;
+                      },
+                      success: 'Snapshot created',
+                    );
+                    ref.invalidate(snapshotsProvider);
+                  },
+                  child: const Text('Create new'),
                 ),
+                const SizedBox(width: 12),
+                OutlinedButton(
+                  onPressed: () => ref.invalidate(snapshotsProvider),
+                  child: const Text('Refresh'),
+                ),
+              ],
+            ),
+            const SizedBox(height: 12),
+            const Divider(height: 1),
+            const SizedBox(height: 12),
+            Expanded(
+              child: snaps.when(
+                loading: () =>
+                    const Center(child: CircularProgressIndicator()),
+                error: (e, _) => ErrorState(
+                  error: e,
+                  onRetry: () => ref.invalidate(snapshotsProvider),
+                ),
+                data: (list) => SettingsTable(
+                  columns: [
+                    const TableColumn('name', 'Name', flex: 3),
+                    const TableColumn('shards', 'Sections', sortable: false),
+                    TableColumn(
+                      'restore',
+                      '',
+                      width: 110,
+                      sortable: false,
+                      cell: (context, row) => Align(
+                        alignment: Alignment.centerLeft,
+                        child: FilledButton(
+                          onPressed: () =>
+                              _restore(context, ref, '${row['name']}'),
+                          child: const Text('Restore'),
+                        ),
+                      ),
+                    ),
+                  ],
+                  rows: list,
+                  rowKey: (row) => '${row['name']}',
+                ),
+              ),
+            ),
+          ],
         ),
       ),
       actions: [
-        TextButton(
-          onPressed: () async {
-            await runServerAction(
-              context,
-              () async =>
-                  (await ref.read(repositoryProvider).createSnapshot()).message,
-              success: 'Snapshot created',
-            );
-            ref.invalidate(snapshotsProvider);
-          },
-          child: const Text('Create new'),
-        ),
         TextButton(
           onPressed: () => Navigator.pop(context),
           child: const Text('Close'),
