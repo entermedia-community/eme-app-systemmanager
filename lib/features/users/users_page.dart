@@ -60,7 +60,14 @@ class _UsersPageState extends ConsumerState<UsersPage> {
     final saved = await showRecordDialog(
       context,
       title: row == null ? 'New user' : id!,
-      fields: _fields,
+      fields: [
+        // Id first: editable when creating, read-only for an existing user.
+        FieldDef({
+          ...textField('id', 'Id').raw,
+          if (row != null) 'editable': 'false',
+        }),
+        ..._fields,
+      ],
       initial: row,
       onSave: (payload) async {
         await repo.save(Store.users, id, payload);
