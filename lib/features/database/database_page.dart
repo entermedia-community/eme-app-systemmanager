@@ -8,6 +8,7 @@ import 'package:go_router/go_router.dart';
 
 import '../../core/download.dart';
 import '../../core/ph.dart';
+import '../../core/values.dart';
 import '../../data/models.dart';
 import '../../data/providers.dart';
 import '../../data/repository.dart';
@@ -225,12 +226,18 @@ class _DataTabState extends ConsumerState<_DataTab> {
   Future<void> _open(List<FieldDef> fields, [Json? row]) async {
     final repo = ref.read(repositoryProvider);
     final id = row == null ? null : '${row['id']}';
+    final name = row == null ? '' : localized(row['name']);
     final saved = await showRecordDialog(
       context,
-      title: row == null ? 'New ${widget.table}' : id!,
+      title: row == null
+          ? 'New ${widget.table}'
+          : (name.isNotEmpty ? name : id!),
+      // Id first when present; the rest keep their original order.
       fields: [
         for (final f in fields)
-          if (!f.internal && f.editable && !f.isComplex) f,
+          if (f.id == 'id') f,
+        for (final f in fields)
+          if (f.id != 'id') f,
       ],
       initial: row,
       onSave: (payload) async {

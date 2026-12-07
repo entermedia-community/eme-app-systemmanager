@@ -1,3 +1,5 @@
+import 'dart:convert';
+
 import 'package:eme_app_systemmanager/core/ph.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
@@ -27,6 +29,13 @@ class FieldValue {
       date = parseDate(initial);
     } else if (f.isBoolean) {
       flag = '$initial' == 'true';
+    } else if (f.isComplex) {
+      // Nested/object values are edited as JSON text in a text area.
+      text = initial == null
+          ? ''
+          : (initial is String
+                ? initial
+                : const JsonEncoder.withIndent('  ').convert(initial));
     } else {
       text = initial == null
           ? ''
@@ -73,6 +82,14 @@ class FieldValue {
     if (f.isList) return {f.id: id ?? ''};
     if (f.isDate) return {f.id: date == null ? '' : toServerDate(date!)};
     if (f.isBoolean) return {f.id: '$flag'};
+    if (f.isComplex) {
+      // Send edited JSON text back as structured data when it parses.
+      try {
+        return {f.id: jsonDecode(text)};
+      } on FormatException {
+        return {f.id: text};
+      }
+    }
     return {f.id: text};
   }
 }
@@ -120,14 +137,26 @@ class _FieldInputState extends ConsumerState<FieldInput> {
   }
 
   Widget _input(BuildContext context) {
+    // Non-editable fields are shown, but their input is disabled.
+    final enabled = f.editable;
     if (v.multilang != null)
       return _MultiLang(value: v, onChanged: () => _changed(() {}));
+    if (f.isComplex) {
+      return TextFormField(
+        initialValue: v.text,
+        enabled: enabled,
+        minLines: 3,
+        maxLines: 10,
+        style: const TextStyle(fontFamily: 'monospace', fontSize: 12),
+        onChanged: (t) => _changed(() => v.text = t),
+      );
+    }
     if (f.isBoolean) {
       return Align(
         alignment: Alignment.centerLeft,
         child: Switch(
           value: v.flag,
-          onChanged: (b) => _changed(() => v.flag = b),
+          onChanged: enabled ? (b) => _changed(() => v.flag = b) : null,
         ),
       );
     }
@@ -138,6 +167,7 @@ class _FieldInputState extends ConsumerState<FieldInput> {
     if (f.isList) return _ListInput(value: v, onChanged: () => _changed(() {}));
     return TextFormField(
       initialValue: v.text,
+      enabled: enabled,
       minLines: f.isTextArea ? 3 : 1,
       maxLines: f.isTextArea ? 8 : 1,
       keyboardType: f.isNumber
@@ -151,24 +181,28 @@ class _FieldInputState extends ConsumerState<FieldInput> {
   }
 
   Widget _dateInput(BuildContext context) {
+    final enabled = f.editable;
     return InkWell(
-      onTap: () async {
-        final picked = await showDatePicker(
-          context: context,
-          initialDate: v.date ?? DateTime.now(),
-          firstDate: DateTime(1900),
-          lastDate: DateTime(2200),
-        );
-        if (picked != null) _changed(() => v.date = picked);
-      },
+      onTap: enabled
+          ? () async {
+              final picked = await showDatePicker(
+                context: context,
+                initialDate: v.date ?? DateTime.now(),
+                firstDate: DateTime(1900),
+                lastDate: DateTime(2200),
+              );
+              if (picked != null) _changed(() => v.date = picked);
+            }
+          : null,
       child: InputDecorator(
         decoration: InputDecoration(
-          suffixIcon: v.date == null
-              ? const Icon(Ph.calendarBlank, size: 14)
-              : IconButton(
+          enabled: enabled,
+          suffixIcon: v.date != null && enabled
+              ? IconButton(
                   icon: const Icon(Ph.x, size: 16),
                   onPressed: () => _changed(() => v.date = null),
-                ),
+                )
+              : const Icon(Ph.calendarBlank, size: 14),
         ),
         child: Text(
           v.date == null ? 'Pick a date' : formatDate(v.date!),
@@ -196,6 +230,7 @@ class _MultiLangState extends State<_MultiLang> {
 
   @override
   Widget build(BuildContext context) {
+    final enabled = widget.value.field.editable;
     final missing = knownLanguages.keys
         .where((k) => !map.containsKey(k))
         .toList();
@@ -228,13 +263,14 @@ class _MultiLangState extends State<_MultiLang> {
                     child: TextFormField(
                       key: ValueKey(lang),
                       initialValue: map[lang],
+                      enabled: enabled,
                       onChanged: (t) {
                         map[lang] = t;
                         widget.onChanged();
                       },
                     ),
                   ),
-                  if (lang != 'en')
+                  if (enabled && lang != 'en')
                     IconButton(
                       tooltip: 'Remove',
                       icon: const Icon(Ph.x, size: 16),
@@ -247,7 +283,7 @@ class _MultiLangState extends State<_MultiLang> {
                 ],
               ),
             ),
-          if (missing.isNotEmpty)
+          if (enabled && missing.isNotEmpty)
             Align(
               alignment: Alignment.centerLeft,
               child: PopupMenuButton<String>(
@@ -312,6 +348,7 @@ class _ListInput extends ConsumerWidget {
     return LayoutBuilder(
       builder: (context, box) => DropdownMenu<String>(
         width: box.maxWidth,
+        enabled: value.field.editable,
         initialSelection: value.id,
         enableFilter: true,
         requestFocusOnTap: true,
@@ -357,14 +394,16 @@ class _MultiListInput extends ConsumerWidget {
         for (final id in value.ids)
           InputChip(
             label: Text(value.names[id] ?? id),
-            onDeleted: () {
-              value.ids = [...value.ids]..remove(id);
-              onChanged();
-            },
+            onDeleted: value.field.editable
+                ? () {
+                    value.ids = [...value.ids]..remove(id);
+                    onChanged();
+                  }
+                : null,
           ),
         PopupMenuButton<String>(
           tooltip: 'Add',
-          enabled: remaining.isNotEmpty,
+          enabled: value.field.editable && remaining.isNotEmpty,
           constraints: const BoxConstraints(maxHeight: 360, minWidth: 220),
           onSelected: (id) {
             value.ids = [...value.ids, id];
@@ -422,6 +461,7 @@ class _TagsInputState extends State<_TagsInput> {
       children: [
         TextField(
           controller: _ctrl,
+          enabled: v.field.editable,
           decoration: const InputDecoration(
             hintText: 'Type a tag and press Enter',
           ),
@@ -436,10 +476,12 @@ class _TagsInputState extends State<_TagsInput> {
               for (final t in v.ids)
                 InputChip(
                   label: Text(v.names[t] ?? t),
-                  onDeleted: () {
-                    setState(() => v.ids = [...v.ids]..remove(t));
-                    widget.onChanged();
-                  },
+                  onDeleted: v.field.editable
+                      ? () {
+                          setState(() => v.ids = [...v.ids]..remove(t));
+                          widget.onChanged();
+                        }
+                      : null,
                 ),
             ],
           ),

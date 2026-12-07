@@ -1,0 +1,11 @@
+{
+	"$schema": "https://opencode.ai/config.json",
+	// Enable file edits in this project (global config denies them by default).
+	"permissions": [
+		{ "action": "edit", "resource": "*", "effect": "allow" },
+		{ "action": "shell", "resource": "flutter *", "effect": "allow" },
+		{ "action": "shell", "resource": "dart *", "effect": "allow" },
+		{ "action": "shell", "resource": "/home/cristobal/git/flutter/bin/flutter *", "effect": "allow" },
+		{ "action": "shell", "resource": "/home/cristobal/git/flutter/bin/dart *", "effect": "allow" }
+	]
+}
