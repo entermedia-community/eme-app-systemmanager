@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../core/ph.dart';
@@ -546,15 +546,11 @@ class _SnapshotsDialog extends ConsumerWidget {
       action: 'Restore',
     );
     if (!ok || !context.mounted) return;
-    await runServerAction(
-      context,
-      () async {
-        final r = await ref.read(repositoryProvider).restoreSnapshot(name);
-        if (!r.ok) throw ApiException('Restore failed: ${r.message}');
-        return r.message;
-      },
-      success: '$name restore complete',
-    );
+    await runServerAction(context, () async {
+      final r = await ref.read(repositoryProvider).restoreSnapshot(name);
+      if (!r.ok) throw ApiException('Restore failed: ${r.message}');
+      return r.message;
+    }, success: '$name restore complete');
     ref.invalidate(snapshotsProvider);
   }
 
@@ -578,19 +574,15 @@ class _SnapshotsDialog extends ConsumerWidget {
               children: [
                 FilledButton(
                   onPressed: () async {
-                    await runServerAction(
-                      context,
-                      () async {
-                        final r = await ref
-                            .read(repositoryProvider)
-                            .createSnapshot();
-                        if (!r.ok) {
-                          throw ApiException('Create failed: ${r.message}');
-                        }
-                        return r.message;
-                      },
-                      success: 'Snapshot created',
-                    );
+                    await runServerAction(context, () async {
+                      final r = await ref
+                          .read(repositoryProvider)
+                          .createSnapshot();
+                      if (!r.ok) {
+                        throw ApiException('Create failed: ${r.message}');
+                      }
+                      return r.message;
+                    }, success: 'Snapshot created');
                     ref.invalidate(snapshotsProvider);
                   },
                   child: const Text('Create new'),
@@ -607,8 +599,7 @@ class _SnapshotsDialog extends ConsumerWidget {
             const SizedBox(height: 12),
             Expanded(
               child: snaps.when(
-                loading: () =>
-                    const Center(child: CircularProgressIndicator()),
+                loading: () => const Center(child: CircularProgressIndicator()),
                 error: (e, _) => ErrorState(
                   error: e,
                   onRetry: () => ref.invalidate(snapshotsProvider),
