@@ -1,18 +1,23 @@
 {
 	"folders": [
 		{
+			"name": "eme-app-systemmanager",
 			"path": ".",
 		},
 		{
+			"name": "eme-app-datamanager",
 			"path": "../eme-app-datamanager",
 		},
 		{
+			"name": "eme-app-jobmonitor",
 			"path": "../eme-app-jobmonitor",
 		},
 		{
+			"name": "eme-app-sdk",
 			"path": "../eme-app-sdk",
 		},
 		{
+			"name": "eme-server-communities",
 			"path": "../eme-server-communities",
 		},
 	],
